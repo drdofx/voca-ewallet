@@ -126,6 +126,10 @@ paths:
         '200': { description: MySQL is reachable }
         '503': { $ref: '#/components/responses/Unavailable' }
 components:
+  headers:
+    IdempotentReplayed:
+      description: Present with value `true` when the stored result of a matching idempotent operation is replayed. The response represents the original operation result and may not contain current wallet state.
+      schema: { type: string, const: 'true' }
   parameters:
     WalletID:
       name: id
@@ -136,6 +140,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
+      description: A high-entropy UUID generated once per logical operation and reused only for retries of that operation.
       schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[!-~]+$' }
   requestBodies:
     Amount:
@@ -239,13 +244,24 @@ components:
   responses:
     WalletMutation:
       description: Wallet mutation committed.
+      headers: { Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/WalletMutationEnvelope' } } }
     TransferMutation:
       description: Transfer committed atomically.
+      headers: { Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/TransferEnvelope' } } }
     BadRequest: { description: Malformed or invalid request, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
-    NotFound: { description: Wallet not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
-    Conflict: { description: Duplicate wallet or idempotency conflict, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
-    BusinessRejected: { description: Business invariant rejected the operation, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    NotFound:
+      description: Wallet not found.
+      headers: { Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    Conflict:
+      description: Duplicate wallet or idempotency conflict.
+      headers: { Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    BusinessRejected:
+      description: Business invariant rejected the operation.
+      headers: { Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     InternalError: { description: Unexpected failure, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
     Unavailable: { description: Dependency unavailable or transaction retries exhausted, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }

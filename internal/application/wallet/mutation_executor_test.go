@@ -33,7 +33,7 @@ func TestMutationExecutorReplaysSameRequestWithoutCallback(t *testing.T) {
 		t.Fatal("callback must not run")
 		return StoredResponse{}, nil
 	})
-	if err != nil || string(got.Body) != string(cached.Body) {
+	if err != nil || string(got.Body) != string(cached.Body) || !got.Replayed {
 		t.Fatalf("Execute = %+v, %v", got, err)
 	}
 }

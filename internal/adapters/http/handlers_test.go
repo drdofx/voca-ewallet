@@ -68,10 +68,32 @@ func TestTopUpNormalizesAmountAndReturnsStringMoney(t *testing.T) {
 	if err != nil || resp.StatusCode != 200 || services.lastAmount != "12.35" {
 		t.Fatalf("status=%d err=%v amount=%s", resp.StatusCode, err, services.lastAmount)
 	}
+	if got := resp.Header.Get("Idempotent-Replayed"); got != "" {
+		t.Fatalf("Idempotent-Replayed = %q for a new response", got)
+	}
 	var body map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&body)
 	if body["data"].(map[string]any)["balance"] != "12.35" {
 		t.Fatalf("body=%v", body)
+	}
+}
+
+func TestStoredReplaySetsIdempotentReplayedHeader(t *testing.T) {
+	services := &fakeServices{response: application.StoredResponse{
+		Status:   http.StatusOK,
+		Body:     json.RawMessage(`{"data":{"balance":"12.35"}}`),
+		Replayed: true,
+	}}
+	app := testApp(services)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/wallets/00000000-0000-0000-0000-000000000001/topup", bytes.NewBufferString(`{"amount":"12.35"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "key")
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := resp.Header.Get("Idempotent-Replayed"); got != "true" {
+		t.Fatalf("Idempotent-Replayed = %q, want true", got)
 	}
 }
 

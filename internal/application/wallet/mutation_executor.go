@@ -41,6 +41,7 @@ func (e *MutationExecutor) Execute(ctx context.Context, meta MutationMeta, callb
 		switch reservation.State {
 		case ReservationExistingSameRequest:
 			response = reservation.Response
+			response.Replayed = true
 			return nil
 		case ReservationExistingConflict:
 			return ErrIdempotencyKeyConflict

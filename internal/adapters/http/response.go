@@ -10,6 +10,9 @@ import (
 func writeStored(c fiber.Ctx, response application.StoredResponse) error {
 	c.Status(response.Status)
 	c.Set(fiber.HeaderContentType, fiber.MIMEApplicationJSONCharsetUTF8)
+	if response.Replayed {
+		c.Set("Idempotent-Replayed", "true")
+	}
 	var body map[string]any
 	if json.Unmarshal(response.Body, &body) == nil {
 		if data, ok := body["data"].(map[string]any); ok {

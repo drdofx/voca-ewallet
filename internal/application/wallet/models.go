@@ -37,8 +37,9 @@ type Reservation struct {
 }
 
 type StoredResponse struct {
-	Status int
-	Body   json.RawMessage
+	Status   int
+	Body     json.RawMessage
+	Replayed bool `json:"-"`
 }
 
 type LedgerCursor struct {

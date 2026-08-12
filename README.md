@@ -12,7 +12,9 @@ MySQL/InnoDB is the sole source of truth and coordination:
 - **Durability:** HTTP success is returned only after commit succeeds.
 - Each wallet must reconcile as `wallet.balance = SUM(ledger_entries.amount)`.
 
-Every mutation requires `Idempotency-Key`. Replaying the same key and normalized request returns its stored response; reusing a key with a different request returns `409`. Money is transported as a JSON string, parsed with `shopspring/decimal`, rounded half-up to two places, and stored as `DECIMAL(20,2)`. Floating point is never used.
+Every mutation requires `Idempotency-Key`. Clients should generate a high-entropy UUID once per logical operation and reuse it only when retrying that operation. Replaying the same key and normalized request returns its stored response with `Idempotent-Replayed: true`; reusing a key with a different request returns `409`. A replayed response is the historical result of that operation and may not contain the wallet's latest balance, so use `GET /api/v1/wallets/{id}` when current state is required.
+
+For this assignment, idempotency keys are globally unique and retained indefinitely because authenticated caller identity and record expiry are out of scope. A production multi-tenant integration should scope keys by authenticated caller and define a retention window independently from its long-lived financial audit records. Money is transported as a JSON string, parsed with `shopspring/decimal`, rounded half-up to two places, and stored as `DECIMAL(20,2)`. Floating point is never used.
 
 Redis is intentionally absent. InnoDB already owns the state and row locks; adding a second distributed lock system would introduce expiry and cross-system failure modes without improving this single-database design.
 
@@ -141,12 +143,12 @@ Create two USD wallets (copy each returned `wallet_id`):
 ```bash
 curl -sS -X POST "$API/wallets" \
   -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: create-user-1-usd' \
+  -H 'Idempotency-Key: 6d64eb74-2d5e-4c7f-8c4f-5d84b18e3a01' \
   -d '{"owner_id":"user-1","currency":"USD"}'
 
 curl -sS -X POST "$API/wallets" \
   -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: create-user-2-usd' \
+  -H 'Idempotency-Key: 6d64eb74-2d5e-4c7f-8c4f-5d84b18e3a02' \
   -d '{"owner_id":"user-2","currency":"USD"}'
 
 WALLET_1=<first-wallet-id>
@@ -157,15 +159,15 @@ Top up, pay, and transfer:
 
 ```bash
 curl -sS -X POST "$API/wallets/$WALLET_1/topup" \
-  -H 'Content-Type: application/json' -H 'Idempotency-Key: topup-1' \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: 6d64eb74-2d5e-4c7f-8c4f-5d84b18e3a03' \
   -d '{"amount":"1000.505"}'
 
 curl -sS -X POST "$API/wallets/$WALLET_1/pay" \
-  -H 'Content-Type: application/json' -H 'Idempotency-Key: pay-1' \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: 6d64eb74-2d5e-4c7f-8c4f-5d84b18e3a04' \
   -d '{"amount":"200.10"}'
 
 curl -sS -X POST "$API/wallets/transfer" \
-  -H 'Content-Type: application/json' -H 'Idempotency-Key: transfer-1' \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: 6d64eb74-2d5e-4c7f-8c4f-5d84b18e3a05' \
   -d "{\"source_wallet_id\":\"$WALLET_1\",\"destination_wallet_id\":\"$WALLET_2\",\"amount\":\"300.40\"}"
 ```
 
@@ -180,7 +182,7 @@ Suspend the second wallet; subsequent money operations involving it return `422`
 
 ```bash
 curl -sS -X POST "$API/wallets/$WALLET_2/suspend" \
-  -H 'Content-Type: application/json' -H 'Idempotency-Key: suspend-2' -d '{}'
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: 6d64eb74-2d5e-4c7f-8c4f-5d84b18e3a06' -d '{}'
 ```
 
 The complete schemas and response codes are in [`api/openapi.yaml`](api/openapi.yaml).
