@@ -19,34 +19,102 @@ Redis is intentionally absent. InnoDB already owns the state and row locks; addi
 ## Project layout
 
 ```text
-cmd/api                    composition root
-internal/domain/wallet     wallet aggregate and value objects
-internal/application/wallet transaction-scoped use cases and ports
-internal/adapters/http     Fiber handlers and middleware
-internal/adapters/mysql    explicit SQL repositories and transaction runner
-internal/platform          config, logging, and lifecycle
-migrations                 reversible golang-migrate SQL
-api/openapi.yaml           HTTP contract
-tests/integration          real-MySQL concurrency and rollback tests
+.
+├── cmd/
+│   └── api/                    # Composition root and dependency wiring
+├── internal/
+│   ├── domain/
+│   │   └── wallet/             # Aggregate, value objects, and domain rules
+│   ├── application/
+│   │   └── wallet/             # Use cases, ports, and transaction orchestration
+│   ├── adapters/
+│   │   ├── http/               # Fiber handlers, middleware, and response mapping
+│   │   └── mysql/              # SQL repositories, row locks, and transactor
+│   └── platform/               # Configuration, logging, and server lifecycle
+├── migrations/                 # Reversible golang-migrate SQL migrations
+├── tests/
+│   └── integration/            # Real-MySQL concurrency and rollback tests
+├── api/
+│   └── openapi.yaml            # HTTP API contract
+├── Dockerfile                  # Optimized multi-stage application image
+├── compose.yaml                # API, MySQL, migration, and test services
+└── Makefile                    # Database, migration, and test commands
 ```
 
-## Run with Docker Compose
+Dependencies point inward: adapters depend on application ports and domain types, while the domain package has no HTTP or database dependency.
+
+## Quick start
 
 Requirements: Docker with Compose v2.
 
+### 1. Configure the local environment
+
 ```bash
 cp .env.example .env
-docker compose up --build
-curl -s http://localhost:8080/health/ready
 ```
 
-Compose starts MySQL 8.4.11 LTS, waits for health, applies migrations as a one-shot job, then starts the non-root distroless API container. The API is built with Go 1.26.5 and never runs migrations itself. Development credentials in `.env.example` are not production secrets.
+The provided values are development-only defaults. Change them before using this stack outside a local environment.
+
+### 2. Build and start the stack
+
+```bash
+docker compose up --build -d
+```
+
+Compose starts MySQL 8.4.11 LTS, waits until it is healthy, applies all migrations through the one-shot `migrate` service, and then starts the non-root API container built with Go 1.26.5.
+
+### 3. Verify startup
+
+```bash
+docker compose ps -a
+make migrate-version
+curl -fsS http://localhost:8080/health/ready
+```
+
+Expected results:
+
+- `mysql` is `healthy`.
+- `migrate` exited successfully with code `0`.
+- `api` is running and exposed on port `8080`.
+- The migration version is `3`.
+- Readiness returns `{"data":{"status":"ready"}}`.
+
+### 4. Try the API
+
+Continue with the [API walkthrough](#api-walkthrough) to create wallets and run top-up, payment, transfer, query, and suspension operations.
+
+### 5. Stop the stack
+
+Keep the local database volume:
+
+```bash
+docker compose down
+```
+
+Reset the complete local environment, including application and integration-test data:
+
+```bash
+docker compose --profile test down -v
+```
+
+The reset command permanently deletes the local Compose database volumes.
+
+### Troubleshooting
+
+If readiness fails or a service does not start, inspect the service state and logs:
+
+```bash
+docker compose ps -a
+docker compose logs --tail=100 mysql migrate api
+```
+
+## Configuration
 
 `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_HOST`, and `MYSQL_PORT` configure the application database. The Go API constructs its driver DSN with `go-sql-driver/mysql`; Compose and Make construct the migration tool's URL from the same fields. `MYSQL_ROOT_PASSWORD` is used only by the application MySQL container.
 
 Integration tests use an isolated `mysql-test` service under the Compose `test` profile. Its `MYSQL_TEST_DATABASE`, `MYSQL_TEST_USER`, `MYSQL_TEST_PASSWORD`, `MYSQL_TEST_ROOT_PASSWORD`, `MYSQL_TEST_HOST`, and `MYSQL_TEST_PORT` values are independent of the application database. The official MySQL image initializes both services, so no custom database-init script is required.
 
-Useful commands:
+## Common commands
 
 ```bash
 make db-up
@@ -54,7 +122,10 @@ make migrate-up
 make migrate-version
 make migrate-down
 make db-down
-docker compose --profile test down -v   # also removes app and test database data
+make test
+make test-race
+make test-integration
+make test-all
 ```
 
 ## API walkthrough
