@@ -20,6 +20,7 @@ func TestMutationRoutesRequireIdempotencyKey(t *testing.T) {
 		{"POST", "/api/v1/wallets/00000000-0000-0000-0000-000000000001/pay", `{"amount":"1.00"}`},
 		{"POST", "/api/v1/wallets/transfer", `{"source_wallet_id":"00000000-0000-0000-0000-000000000001","destination_wallet_id":"00000000-0000-0000-0000-000000000002","amount":"1.00"}`},
 		{"POST", "/api/v1/wallets/00000000-0000-0000-0000-000000000001/suspend", `{}`},
+		{"POST", "/api/v1/wallets/00000000-0000-0000-0000-000000000001/unsuspend", `{}`},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(tc.body))
 		req.Header.Set("Content-Type", "application/json")
@@ -27,6 +28,18 @@ func TestMutationRoutesRequireIdempotencyKey(t *testing.T) {
 		if err != nil || resp.StatusCode != http.StatusBadRequest {
 			t.Fatalf("%s %s status=%v err=%v", tc.method, tc.path, resp.StatusCode, err)
 		}
+	}
+}
+
+func TestUnsuspendRouteDispatchesUnsuspendOperation(t *testing.T) {
+	services := &fakeServices{response: application.StoredResponse{Status: http.StatusOK, Body: json.RawMessage(`{"data":{"status":"ACTIVE"}}`)}}
+	app := testApp(services)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/wallets/00000000-0000-0000-0000-000000000001/unsuspend", bytes.NewBufferString(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "unsuspend-key")
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != http.StatusOK || services.lastOperationType != application.OperationUnsuspend {
+		t.Fatalf("status=%d err=%v operation=%s", resp.StatusCode, err, services.lastOperationType)
 	}
 }
 
@@ -135,9 +148,10 @@ func testApp(services Services) *fiber.App {
 }
 
 type fakeServices struct {
-	response   application.StoredResponse
-	err        error
-	lastAmount string
+	response          application.StoredResponse
+	err               error
+	lastAmount        string
+	lastOperationType application.OperationType
 }
 
 func (f *fakeServices) CreateWallet(context.Context, application.CreateWalletCommand) (application.StoredResponse, error) {
@@ -154,6 +168,10 @@ func (f *fakeServices) Transfer(context.Context, application.TransferCommand) (a
 	return f.response, f.err
 }
 func (f *fakeServices) Suspend(context.Context, application.WalletCommand) (application.StoredResponse, error) {
+	return f.response, f.err
+}
+func (f *fakeServices) Unsuspend(_ context.Context, command application.WalletCommand) (application.StoredResponse, error) {
+	f.lastOperationType = command.Meta.OperationType
 	return f.response, f.err
 }
 func (f *fakeServices) GetWallet(context.Context, string) (application.WalletView, error) {

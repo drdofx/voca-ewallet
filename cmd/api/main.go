@@ -54,6 +54,7 @@ func main() {
 		application.NewPay(executor, newID, now),
 		application.NewTransfer(executor, newID, now),
 		application.NewSuspendWallet(executor, now),
+		application.NewUnsuspendWallet(executor, now),
 		application.NewGetWallet(repositories.Wallets()),
 		application.NewListLedger(repositories.Wallets(), repositories.Ledger()),
 	)

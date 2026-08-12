@@ -159,6 +159,43 @@ func TestTransactionRollsBackPartialDebit(t *testing.T) {
 	assertWalletState(t, db, sourceID, "50.00", "50.00", 1)
 }
 
+func TestUnsuspendIsAuditedIdempotentAndRestoresMutations(t *testing.T) {
+	db, services := setup(t)
+	walletID := createWallet(t, services, "owner-unsuspend", "create-unsuspend")
+	suspendCommand := application.WalletCommand{Meta: meta(application.OperationSuspend, "suspend-wallet"), WalletID: walletID}
+	if response, err := services.Suspend(context.Background(), suspendCommand); err != nil || response.Status != 200 {
+		t.Fatalf("suspend status=%d err=%v", response.Status, err)
+	}
+
+	unsuspendCommand := application.WalletCommand{Meta: meta(application.OperationUnsuspend, "unsuspend-wallet"), WalletID: walletID}
+	first, err := services.Unsuspend(context.Background(), unsuspendCommand)
+	if err != nil || first.Status != 200 || first.Replayed {
+		t.Fatalf("first unsuspend=%+v err=%v", first, err)
+	}
+	replay, err := services.Unsuspend(context.Background(), unsuspendCommand)
+	if err != nil || replay.Status != 200 || !replay.Replayed {
+		t.Fatalf("replayed unsuspend=%+v err=%v", replay, err)
+	}
+
+	view, err := services.GetWallet(context.Background(), walletID)
+	if err != nil || view.Status != string(domain.StatusActive) || view.Balance != "0.00" {
+		t.Fatalf("wallet=%+v err=%v", view, err)
+	}
+	var operationCount, ledgerCount int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM operations WHERE operation_type = 'UNSUSPEND'`).Scan(&operationCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM ledger_entries WHERE wallet_id = ?`, walletID).Scan(&ledgerCount); err != nil {
+		t.Fatal(err)
+	}
+	if operationCount != 1 || ledgerCount != 0 {
+		t.Fatalf("unsuspend operations=%d ledger entries=%d", operationCount, ledgerCount)
+	}
+
+	mutateAmount(t, services.TopUp, walletID, "1.00", "topup-after-unsuspend", application.OperationTopUp)
+	assertWalletState(t, db, walletID, "1.00", "1.00", 1)
+}
+
 func setup(t *testing.T) (*sql.DB, *application.Services) {
 	t.Helper()
 	dsn, enabled, err := testDatabaseDSNFromEnv()
@@ -188,6 +225,7 @@ func setup(t *testing.T) (*sql.DB, *application.Services) {
 		application.NewPay(executor, uuid.NewString, time.Now),
 		application.NewTransfer(executor, uuid.NewString, time.Now),
 		application.NewSuspendWallet(executor, time.Now),
+		application.NewUnsuspendWallet(executor, time.Now),
 		application.NewGetWallet(repos.Wallets()), application.NewListLedger(repos.Wallets(), repos.Ledger()),
 	)
 }

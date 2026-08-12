@@ -83,6 +83,31 @@ func TestSuspendIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestUnsuspendReactivatesWithoutLedgerEntry(t *testing.T) {
+	repos := newMutationRepos()
+	repos.wallet.current = suspendedTestApplicationWallet(t, "10.00")
+	executor := NewMutationExecutor(&fakeTransactor{repos: repos}, sequenceIDs("operation"), fixedNow)
+	service := NewUnsuspendWallet(executor, fixedNow)
+	got, err := service.Execute(context.Background(), WalletCommand{Meta: mutationMetaFor(OperationUnsuspend), WalletID: "wallet"})
+	if err != nil || got.Status != 200 || repos.wallet.current.Status() != domain.StatusActive || repos.wallet.saveCalls != 1 {
+		t.Fatalf("Execute = %+v, %v status=%s saveCalls=%d", got, err, repos.wallet.current.Status(), repos.wallet.saveCalls)
+	}
+	if len(repos.ledger.entries) != 0 || repos.operations.finalized.Status != 200 {
+		t.Fatalf("ledger=%d finalized=%d", len(repos.ledger.entries), repos.operations.finalized.Status)
+	}
+}
+
+func TestUnsuspendIsIdempotentForActiveWallet(t *testing.T) {
+	repos := newMutationRepos()
+	repos.wallet.current = activeTestApplicationWallet(t, "10.00")
+	executor := NewMutationExecutor(&fakeTransactor{repos: repos}, sequenceIDs("operation"), fixedNow)
+	service := NewUnsuspendWallet(executor, fixedNow)
+	got, err := service.Execute(context.Background(), WalletCommand{Meta: mutationMetaFor(OperationUnsuspend), WalletID: "wallet"})
+	if err != nil || got.Status != 200 || repos.wallet.saveCalls != 0 {
+		t.Fatalf("Execute = %+v, %v saveCalls=%d", got, err, repos.wallet.saveCalls)
+	}
+}
+
 func TestMutationPersistenceFailureRollsBack(t *testing.T) {
 	repos := newMutationRepos()
 	repos.wallet.current = activeTestApplicationWallet(t, "10.00")

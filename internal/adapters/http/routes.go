@@ -9,6 +9,7 @@ func RegisterRoutes(app *fiber.App, handlers *Handlers) {
 	api.Post("/wallets/:id/topup", handlers.TopUp)
 	api.Post("/wallets/:id/pay", handlers.Pay)
 	api.Post("/wallets/:id/suspend", handlers.Suspend)
+	api.Post("/wallets/:id/unsuspend", handlers.Unsuspend)
 	api.Get("/wallets/:id/ledger", handlers.ListLedger)
 	api.Get("/wallets/:id", handlers.GetWallet)
 }

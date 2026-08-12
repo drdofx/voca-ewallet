@@ -101,6 +101,15 @@ func (w *Wallet) Suspend(at time.Time) error {
 	return nil
 }
 
+func (w *Wallet) Unsuspend(at time.Time) error {
+	if w.status == StatusActive {
+		return nil
+	}
+	w.status = StatusActive
+	w.updatedAt = at
+	return nil
+}
+
 func (w *Wallet) debit(amount Money, at time.Time) error {
 	if err := w.ensureActive(); err != nil {
 		return err

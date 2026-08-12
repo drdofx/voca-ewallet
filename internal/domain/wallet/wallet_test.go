@@ -93,6 +93,34 @@ func TestWalletSuspendIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestWalletUnsuspendReactivatesWallet(t *testing.T) {
+	t.Parallel()
+	w := activeTestWallet(t, "10.00")
+	suspendedAt := w.UpdatedAt().Add(time.Hour)
+	if err := w.Suspend(suspendedAt); err != nil {
+		t.Fatal(err)
+	}
+	unsuspendedAt := suspendedAt.Add(time.Hour)
+	if err := w.Unsuspend(unsuspendedAt); err != nil {
+		t.Fatal(err)
+	}
+	if w.Status() != StatusActive || !w.UpdatedAt().Equal(unsuspendedAt) || w.Balance().String() != "10.00" {
+		t.Fatalf("unsuspended wallet status=%s updated=%s balance=%s", w.Status(), w.UpdatedAt(), w.Balance())
+	}
+}
+
+func TestWalletUnsuspendIsIdempotent(t *testing.T) {
+	t.Parallel()
+	w := activeTestWallet(t, "10.00")
+	before := w.UpdatedAt()
+	if err := w.Unsuspend(before.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if w.Status() != StatusActive || !w.UpdatedAt().Equal(before) {
+		t.Fatalf("active wallet changed status=%s updated=%s", w.Status(), w.UpdatedAt())
+	}
+}
+
 func TestWalletRehydrateRetainsCurrencyAndState(t *testing.T) {
 	t.Parallel()
 	eur, _ := ParseCurrency("EUR")

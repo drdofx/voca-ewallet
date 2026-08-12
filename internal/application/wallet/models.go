@@ -13,6 +13,7 @@ const (
 	OperationPayment      OperationType = "PAYMENT"
 	OperationTransfer     OperationType = "TRANSFER"
 	OperationSuspend      OperationType = "SUSPEND"
+	OperationUnsuspend    OperationType = "UNSUSPEND"
 )
 
 type Operation struct {

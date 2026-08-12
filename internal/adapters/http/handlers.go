@@ -24,6 +24,7 @@ type Services interface {
 	Pay(context.Context, application.AmountCommand) (application.StoredResponse, error)
 	Transfer(context.Context, application.TransferCommand) (application.StoredResponse, error)
 	Suspend(context.Context, application.WalletCommand) (application.StoredResponse, error)
+	Unsuspend(context.Context, application.WalletCommand) (application.StoredResponse, error)
 	GetWallet(context.Context, string) (application.WalletView, error)
 	ListLedger(context.Context, string, string, int) (application.LedgerPage, error)
 }
@@ -139,6 +140,29 @@ func (h *Handlers) Suspend(c fiber.Ctx) error {
 	}
 	meta := mutationMeta(key, application.OperationSuspend, "POST", "/api/v1/wallets/{id}/suspend", struct{ WalletID string }{id})
 	response, err := h.services.Suspend(c.Context(), application.WalletCommand{Meta: meta, WalletID: id})
+	if err != nil {
+		return writeApplicationError(c, err)
+	}
+	return writeStored(c, response)
+}
+
+func (h *Handlers) Unsuspend(c fiber.Ctx) error {
+	key, ok := idempotencyKey(c)
+	if !ok {
+		return writeError(c, 400, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key is required and must contain visible ASCII")
+	}
+	id, err := walletID(c.Params("id"))
+	if err != nil {
+		return writeError(c, 400, "INVALID_WALLET_ID", err.Error())
+	}
+	if len(c.Body()) > 0 {
+		var empty struct{}
+		if err := decodeStrict(c, &empty); err != nil {
+			return badRequest(c, err)
+		}
+	}
+	meta := mutationMeta(key, application.OperationUnsuspend, "POST", "/api/v1/wallets/{id}/unsuspend", struct{ WalletID string }{id})
+	response, err := h.services.Unsuspend(c.Context(), application.WalletCommand{Meta: meta, WalletID: id})
 	if err != nil {
 		return writeApplicationError(c, err)
 	}

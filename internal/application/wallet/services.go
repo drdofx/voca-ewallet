@@ -8,12 +8,13 @@ type Services struct {
 	pay          *Pay
 	transfer     *Transfer
 	suspend      *SuspendWallet
+	unsuspend    *UnsuspendWallet
 	getWallet    *GetWallet
 	listLedger   *ListLedger
 }
 
-func NewServices(createWallet *CreateWallet, topUp *TopUp, pay *Pay, transfer *Transfer, suspend *SuspendWallet, getWallet *GetWallet, listLedger *ListLedger) *Services {
-	return &Services{createWallet: createWallet, topUp: topUp, pay: pay, transfer: transfer, suspend: suspend, getWallet: getWallet, listLedger: listLedger}
+func NewServices(createWallet *CreateWallet, topUp *TopUp, pay *Pay, transfer *Transfer, suspend *SuspendWallet, unsuspend *UnsuspendWallet, getWallet *GetWallet, listLedger *ListLedger) *Services {
+	return &Services{createWallet: createWallet, topUp: topUp, pay: pay, transfer: transfer, suspend: suspend, unsuspend: unsuspend, getWallet: getWallet, listLedger: listLedger}
 }
 
 func (s *Services) CreateWallet(ctx context.Context, command CreateWalletCommand) (StoredResponse, error) {
@@ -30,6 +31,9 @@ func (s *Services) Transfer(ctx context.Context, command TransferCommand) (Store
 }
 func (s *Services) Suspend(ctx context.Context, command WalletCommand) (StoredResponse, error) {
 	return s.suspend.Execute(ctx, command)
+}
+func (s *Services) Unsuspend(ctx context.Context, command WalletCommand) (StoredResponse, error) {
+	return s.unsuspend.Execute(ctx, command)
 }
 func (s *Services) GetWallet(ctx context.Context, id string) (WalletView, error) {
 	return s.getWallet.Execute(ctx, id)

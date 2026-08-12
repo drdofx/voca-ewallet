@@ -74,6 +74,20 @@ paths:
     post:
       summary: Suspend a wallet
       operationId: suspendWallet
+      description: This status mutation must be restricted to privileged callers when authentication is integrated.
+      parameters: [{ $ref: '#/components/parameters/WalletID' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      responses:
+        '200': { $ref: '#/components/responses/WalletMutation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/wallets/{id}/unsuspend:
+    post:
+      summary: Reactivate a suspended wallet
+      operationId: unsuspendWallet
+      description: This status mutation must be restricted to privileged callers when authentication is integrated.
       parameters: [{ $ref: '#/components/parameters/WalletID' }, { $ref: '#/components/parameters/IdempotencyKey' }]
       responses:
         '200': { $ref: '#/components/responses/WalletMutation' }

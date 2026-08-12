@@ -1,6 +1,6 @@
 # Voca E-Wallet Backend
 
-A transactional multi-currency e-wallet ledger written in Go. It supports one wallet per owner/currency, exact decimal top-ups and payments, atomic same-currency transfers, suspension, current balance queries, and append-only audit history.
+A transactional multi-currency e-wallet ledger written in Go. It supports one wallet per owner/currency, exact decimal top-ups and payments, atomic same-currency transfers, suspension and reactivation, current balance queries, and append-only audit history.
 
 ## Correctness model
 
@@ -78,12 +78,12 @@ Expected results:
 - `mysql` is `healthy`.
 - `migrate` exited successfully with code `0`.
 - `api` is running and exposed on port `8080`.
-- The migration version is `3`.
+- The migration version is `4`.
 - Readiness returns `{"data":{"status":"ready"}}`.
 
 ### 4. Try the API
 
-Continue with the [API walkthrough](#api-walkthrough) to create wallets and run top-up, payment, transfer, query, and suspension operations.
+Continue with the [API walkthrough](#api-walkthrough) to create wallets and run top-up, payment, transfer, query, suspension, and reactivation operations.
 
 ### 5. Stop the stack
 
@@ -185,6 +185,15 @@ curl -sS -X POST "$API/wallets/$WALLET_2/suspend" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: 6d64eb74-2d5e-4c7f-8c4f-5d84b18e3a06' -d '{}'
 ```
 
+Unsuspend it to restore money operations without changing its balance or ledger:
+
+```bash
+curl -sS -X POST "$API/wallets/$WALLET_2/unsuspend" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: 6d64eb74-2d5e-4c7f-8c4f-5d84b18e3a07' -d '{}'
+```
+
+Authentication is outside this service's assignment scope. In production, suspend and unsuspend must be protected as privileged administrative operations based on the authenticated caller.
+
 The complete schemas and response codes are in [`api/openapi.yaml`](api/openapi.yaml).
 
 ## Tests
@@ -204,12 +213,12 @@ Real-MySQL integration suite:
 make test-integration
 ```
 
-The Make target starts and waits for the profile-scoped `mysql-test` service, then resets only `MYSQL_TEST_DATABASE`. The suite proves concurrent overspending protection, one-effect duplicate delivery, opposing-transfer liveness and conservation, transaction rollback, and ledger reconciliation. Never point the test variables at a database containing valuable data.
+The Make target starts and waits for the profile-scoped `mysql-test` service, then resets only `MYSQL_TEST_DATABASE`. The suite proves concurrent overspending protection, one-effect duplicate delivery, opposing-transfer liveness and conservation, transaction rollback, idempotent wallet reactivation, and ledger reconciliation. Never point the test variables at a database containing valuable data.
 
 ## Assumptions
 
 - `owner_id` is an opaque identifier from an upstream identity system; auth is outside this service.
 - All currencies intentionally use two decimal places for this assignment, including IDR.
-- Currency conversion, exchange rates, reversals, refunds, holds, and wallet reactivation are out of scope.
+- Currency conversion, exchange rates, reversals, refunds, and holds are out of scope.
 - Reads target the MySQL primary to provide read-after-write consistency.
 - Operation records do not expire in this implementation.

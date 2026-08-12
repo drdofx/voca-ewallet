@@ -1,5 +1,6 @@
 .git
 .env
+.DS_Store
 *.pdf
 Dockerfile*
 compose*.yaml
