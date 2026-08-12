@@ -1,0 +1,251 @@
+openapi: 3.1.0
+info:
+  title: Voca E-Wallet API
+  version: 1.0.0
+  description: Transactional, idempotent, fixed-point e-wallet ledger API.
+servers:
+  - url: http://localhost:8080
+security: []
+paths:
+  /api/v1/wallets:
+    post:
+      summary: Create a wallet
+      operationId: createWallet
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateWalletRequest' }
+            example: { owner_id: user-1, currency: USD }
+      responses:
+        '201': { $ref: '#/components/responses/WalletMutation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/wallets/{id}/topup:
+    post:
+      summary: Top up a wallet
+      operationId: topupWallet
+      parameters: [{ $ref: '#/components/parameters/WalletID' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { $ref: '#/components/requestBodies/Amount' }
+      responses:
+        '200': { $ref: '#/components/responses/WalletMutation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRejected' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/wallets/{id}/pay:
+    post:
+      summary: Pay from a wallet
+      operationId: payFromWallet
+      parameters: [{ $ref: '#/components/parameters/WalletID' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { $ref: '#/components/requestBodies/Amount' }
+      responses:
+        '200': { $ref: '#/components/responses/WalletMutation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRejected' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/wallets/transfer:
+    post:
+      summary: Transfer funds between wallets
+      operationId: transferFunds
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/TransferMutation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRejected' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/wallets/{id}/suspend:
+    post:
+      summary: Suspend a wallet
+      operationId: suspendWallet
+      parameters: [{ $ref: '#/components/parameters/WalletID' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      responses:
+        '200': { $ref: '#/components/responses/WalletMutation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/wallets/{id}:
+    get:
+      summary: Get a wallet
+      operationId: getWallet
+      parameters: [{ $ref: '#/components/parameters/WalletID' }]
+      responses:
+        '200':
+          description: Current primary-database wallet state.
+          content: { application/json: { schema: { $ref: '#/components/schemas/WalletEnvelope' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/wallets/{id}/ledger:
+    get:
+      summary: List wallet ledger entries
+      operationId: listWalletLedger
+      parameters:
+        - { $ref: '#/components/parameters/WalletID' }
+        - name: cursor
+          in: query
+          schema: { type: string }
+          description: Opaque cursor returned by the previous page.
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Append-only entries, newest first.
+          content: { application/json: { schema: { $ref: '#/components/schemas/LedgerEnvelope' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /health/live:
+    get:
+      summary: Check process liveness
+      operationId: liveness
+      responses: { '200': { description: Process is alive } }
+  /health/ready:
+    get:
+      summary: Check service readiness
+      operationId: readiness
+      responses:
+        '200': { description: MySQL is reachable }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  parameters:
+    WalletID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[!-~]+$' }
+  requestBodies:
+    Amount:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AmountRequest' }
+          example: { amount: '12.345' }
+  schemas:
+    Money:
+      type: string
+      pattern: '^-?[0-9]+\.[0-9]{2}$'
+      example: '12.35'
+    CreateWalletRequest:
+      type: object
+      additionalProperties: false
+      required: [owner_id, currency]
+      properties:
+        owner_id: { type: string, minLength: 1, maxLength: 128 }
+        currency: { type: string, pattern: '^[A-Za-z]{3}$' }
+    AmountRequest:
+      type: object
+      additionalProperties: false
+      required: [amount]
+      properties: { amount: { type: string, example: '12.345' } }
+    TransferRequest:
+      type: object
+      additionalProperties: false
+      required: [source_wallet_id, destination_wallet_id, amount]
+      properties:
+        source_wallet_id: { type: string, format: uuid }
+        destination_wallet_id: { type: string, format: uuid }
+        amount: { type: string, example: '100.00' }
+    Wallet:
+      type: object
+      required: [wallet_id, owner_id, balance, currency, status]
+      properties:
+        wallet_id: { type: string, format: uuid }
+        owner_id: { type: string }
+        balance: { $ref: '#/components/schemas/Money' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+    WalletEnvelope:
+      type: object
+      required: [data]
+      properties: { data: { $ref: '#/components/schemas/Wallet' } }
+    WalletMutationEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          allOf:
+            - { $ref: '#/components/schemas/Wallet' }
+            - type: object
+              required: [operation_id]
+              properties: { operation_id: { type: string, format: uuid } }
+    TransferEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [operation_id, source_wallet_id, destination_wallet_id, source_balance, destination_balance, currency]
+          properties:
+            operation_id: { type: string, format: uuid }
+            source_wallet_id: { type: string, format: uuid }
+            destination_wallet_id: { type: string, format: uuid }
+            source_balance: { $ref: '#/components/schemas/Money' }
+            destination_balance: { $ref: '#/components/schemas/Money' }
+            currency: { type: string }
+    LedgerEntry:
+      type: object
+      required: [id, operation_id, type, amount, balance_after, currency, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        operation_id: { type: string, format: uuid }
+        type: { type: string, enum: [TOPUP, PAYMENT, TRANSFER_OUT, TRANSFER_IN] }
+        amount: { $ref: '#/components/schemas/Money' }
+        balance_after: { $ref: '#/components/schemas/Money' }
+        currency: { type: string }
+        created_at: { type: string, format: date-time }
+    LedgerEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [entries, next_cursor]
+          properties:
+            entries: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
+            next_cursor: { type: string }
+    ErrorEnvelope:
+      type: object
+      required: [error, request_id]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties: { code: { type: string }, message: { type: string } }
+        request_id: { type: string }
+  responses:
+    WalletMutation:
+      description: Wallet mutation committed.
+      content: { application/json: { schema: { $ref: '#/components/schemas/WalletMutationEnvelope' } } }
+    TransferMutation:
+      description: Transfer committed atomically.
+      content: { application/json: { schema: { $ref: '#/components/schemas/TransferEnvelope' } } }
+    BadRequest: { description: Malformed or invalid request, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    NotFound: { description: Wallet not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    Conflict: { description: Duplicate wallet or idempotency conflict, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    BusinessRejected: { description: Business invariant rejected the operation, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    InternalError: { description: Unexpected failure, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    Unavailable: { description: Dependency unavailable or transaction retries exhausted, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
