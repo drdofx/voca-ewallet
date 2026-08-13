@@ -35,7 +35,8 @@ Redis is intentionally absent. InnoDB already owns the state and row locks; addi
 │   └── platform/               # Configuration, logging, and server lifecycle
 ├── migrations/                 # Reversible golang-migrate SQL migrations
 ├── tests/
-│   └── integration/            # Real-MySQL concurrency and rollback tests
+│   ├── integration/            # Real-MySQL concurrency and rollback tests
+│   └── e2e/                    # Black-box HTTP tests against an isolated stack
 ├── api/
 │   └── openapi.yaml            # HTTP API contract
 ├── Dockerfile                  # Optimized multi-stage application image
@@ -127,6 +128,7 @@ make db-down
 make test
 make test-race
 make test-integration
+make test-e2e
 make test-all
 ```
 
@@ -214,6 +216,22 @@ make test-integration
 ```
 
 The Make target starts and waits for the profile-scoped `mysql-test` service, then resets only `MYSQL_TEST_DATABASE`. The suite proves concurrent overspending protection, one-effect duplicate delivery, opposing-transfer liveness and conservation, transaction rollback, idempotent wallet reactivation, and ledger reconciliation. Never point the test variables at a database containing valuable data.
+
+Black-box API end-to-end suite:
+
+```bash
+make test-e2e
+```
+
+This target builds and starts an isolated `api-e2e -> mysql-e2e` stack on ports `8081` and `3308`, applies the real migrations, and drives the public API through `net/http`. It covers wallet creation, duplicate handling, exact and large-value money operations, payment, transfer, reads, ledger pagination, validation, idempotent replay/conflict, suspension, and reactivation. E2E MySQL uses container `tmpfs`; the target removes all E2E containers after success or failure and never touches development or integration data.
+
+For manual E2E debugging:
+
+```bash
+make e2e-up
+E2E_BASE_URL=http://127.0.0.1:8081 go test -tags=e2e ./tests/e2e -count=1
+make e2e-down
+```
 
 ## Assumptions
 

@@ -40,6 +40,26 @@ services:
       retries: 30
       start_period: 10s
 
+  mysql-e2e:
+    image: mysql:8.4.11
+    profiles: [e2e]
+    environment:
+      MYSQL_DATABASE: ${MYSQL_E2E_DATABASE:-wallet_e2e}
+      MYSQL_USER: ${MYSQL_E2E_USER:-wallet_e2e}
+      MYSQL_PASSWORD: ${MYSQL_E2E_PASSWORD:-wallet_e2e_only}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_E2E_ROOT_PASSWORD:-root_e2e_only}
+      TZ: UTC
+    ports:
+      - "${MYSQL_E2E_PORT:-3308}:3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
   migrate:
     image: migrate/migrate:v4.19.1
     volumes:
@@ -50,6 +70,20 @@ services:
       - up
     depends_on:
       mysql:
+        condition: service_healthy
+    restart: "no"
+
+  migrate-e2e:
+    image: migrate/migrate:v4.19.1
+    profiles: [e2e]
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=mysql://${MYSQL_E2E_USER:-wallet_e2e}:${MYSQL_E2E_PASSWORD:-wallet_e2e_only}@tcp(mysql-e2e:3306)/${MYSQL_E2E_DATABASE:-wallet_e2e}?multiStatements=true
+      - up
+    depends_on:
+      mysql-e2e:
         condition: service_healthy
     restart: "no"
 
@@ -80,6 +114,31 @@ services:
         condition: service_completed_successfully
     init: true
     restart: unless-stopped
+
+  api-e2e:
+    profiles: [e2e]
+    build:
+      context: .
+      target: runtime
+    environment:
+      APP_ENV: test
+      HTTP_ADDRESS: :8080
+      MYSQL_DATABASE: ${MYSQL_E2E_DATABASE:-wallet_e2e}
+      MYSQL_USER: ${MYSQL_E2E_USER:-wallet_e2e}
+      MYSQL_PASSWORD: ${MYSQL_E2E_PASSWORD:-wallet_e2e_only}
+      MYSQL_HOST: mysql-e2e
+      MYSQL_PORT: 3306
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRANSACTION_TIMEOUT: ${TRANSACTION_TIMEOUT:-5s}
+    ports:
+      - "${E2E_HTTP_PORT:-8081}:8080"
+    depends_on:
+      mysql-e2e:
+        condition: service_healthy
+      migrate-e2e:
+        condition: service_completed_successfully
+    init: true
+    restart: "no"
 
 volumes:
   mysql_data:
